@@ -9,6 +9,12 @@ uniform float puddle_softness : hint_range(0.01, 0.3, 0.01) = 0.08;
 uniform float dry_roughness : hint_range(0.3, 1.0, 0.01) = 0.86;
 uniform float wet_roughness : hint_range(0.02, 0.3, 0.01) = 0.07;
 uniform float wetness : hint_range(0.0, 1.0, 0.01) = 0.85;
+// --- Readability pass (additive; defaults keep the original look when set to 0) ---
+uniform vec3 puddle_edge_color : source_color = vec3(0.62, 0.72, 0.80);
+uniform float puddle_edge_strength : hint_range(0.0, 1.0, 0.01) = 0.55;
+uniform float puddle_edge_width : hint_range(0.005, 0.4, 0.005) = 0.08;
+uniform float puddle_edge_roughness : hint_range(0.02, 1.0, 0.01) = 0.35;
+uniform float show_grip_debug : hint_range(0.0, 1.0, 0.01) = 0.0;
 
 varying vec3 world_pos;
 
@@ -43,8 +49,24 @@ void fragment() {
 	float nz = value_noise((world_pos.xz + eps.yx) * puddle_scale) - n;
 	vec3 ripple_normal = normalize(vec3(-nx * 1.4, 1.0, -nz * 1.4));
 
+	// Puddle boundary rim: a bright band that tracks the wet/dry contour so grip zones are
+	// legible from CabCamera even where the fill contrast alone is too subtle.
+	float contour = abs(n - puddle_threshold);
+	float edge_width = max(puddle_edge_width, 0.001);
+	float rim = (1.0 - smoothstep(edge_width * 0.35, edge_width, contour)) * wetness;
+
 	ALBEDO = mix(asphalt_color, puddle_color, mask);
+	ALBEDO = mix(ALBEDO, puddle_edge_color, rim * puddle_edge_strength);
 	ROUGHNESS = mix(dry_roughness, wet_roughness, mask);
+	ROUGHNESS = mix(ROUGHNESS, puddle_edge_roughness, rim * puddle_edge_strength);
+
+	// Grip debug view: magenta fill marks the grip (wet) zone, cyan marks dry apron.
+	if (show_grip_debug > 0.0) {
+		vec3 dry_view = vec3(0.10, 0.55, 0.75);
+		vec3 wet_view = vec3(0.85, 0.10, 0.55);
+		ALBEDO = mix(ALBEDO, mix(dry_view, wet_view, mask), show_grip_debug);
+	}
+
 	SPECULAR = mix(0.35, 0.85, mask);
 	NORMAL = mix(NORMAL, (VIEW_MATRIX * vec4(ripple_normal, 0.0)).xyz, mask * 0.35);
 }

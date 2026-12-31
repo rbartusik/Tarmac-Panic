@@ -2,6 +2,7 @@
 
 [ext_resource type="Shader" uid="uid://bpnlxoo0dykck" path="res://shaders/wet_apron.gdshader" id="1_toeth"]
 [ext_resource type="Script" uid="uid://dh7c7vo7t3073" path="res://scripts/gameplay/tug_controller.gd" id="2_vbfpf"]
+[ext_resource type="Script" uid="uid://d32p5gjmekt1x" path="res://scripts/world/apron_visual_guides.gd" id="3_visual_guides"]
 
 [sub_resource type="WorldBoundaryShape3D" id="WorldBoundaryShape3D_r7chk"]
 
@@ -82,3 +83,9 @@ use_as_steering = true
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0.6)
 current = true
 fov = 179.0
+
+[node name="VisualGuides" type="Node3D" parent="."]
+script = ExtResource("3_visual_guides")
+flight_order = null
+towbar = null
+apron_half_size = 60.0
