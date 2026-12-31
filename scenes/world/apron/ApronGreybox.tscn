@@ -67,7 +67,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1, -0.35, -1.4)
 use_as_traction = true
 
 [node name="WheelRL" type="VehicleWheel3D" parent="Tug" unique_id=1836072268]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.1, -0.35, -1.4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.1, -0.35, -1.41)
 use_as_traction = true
 
 [node name="WheelFR" type="VehicleWheel3D" parent="Tug" unique_id=1289213107]
