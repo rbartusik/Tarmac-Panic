@@ -1,0 +1,84 @@
+[gd_scene format=3 uid="uid://bigppwbx54a21"]
+
+[ext_resource type="Shader" uid="uid://bpnlxoo0dykck" path="res://shaders/wet_apron.gdshader" id="1_toeth"]
+[ext_resource type="Script" uid="uid://dh7c7vo7t3073" path="res://scripts/gameplay/tug_controller.gd" id="2_vbfpf"]
+
+[sub_resource type="WorldBoundaryShape3D" id="WorldBoundaryShape3D_r7chk"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_vbfpf"]
+render_priority = 0
+shader = ExtResource("1_toeth")
+shader_parameter/asphalt_color = Color(0.14, 0.15, 0.17, 1)
+shader_parameter/puddle_color = Color(0.06, 0.08, 0.1, 1)
+shader_parameter/puddle_scale = 0.35
+shader_parameter/puddle_threshold = 0.52
+shader_parameter/puddle_softness = 0.08
+shader_parameter/dry_roughness = 0.86
+shader_parameter/wet_roughness = 0.07
+shader_parameter/wetness = 0.85
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_7r455"]
+material = SubResource("ShaderMaterial_vbfpf")
+size = Vector2(120, 120)
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_y6hk0"]
+
+[sub_resource type="Sky" id="Sky_bch16"]
+sky_material = SubResource("ProceduralSkyMaterial_y6hk0")
+
+[sub_resource type="Environment" id="Environment_psaet"]
+background_mode = 2
+sky = SubResource("Sky_bch16")
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_duelr"]
+size = Vector3(2, 1.2, 4)
+
+[sub_resource type="BoxMesh" id="BoxMesh_tnlvn"]
+size = Vector3(2, 1.2, 4)
+
+[node name="ApronGreybox" type="Node3D" unique_id=561209502]
+
+[node name="ApronGround" type="StaticBody3D" parent="." unique_id=2140384879]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ApronGround" unique_id=690617809]
+shape = SubResource("WorldBoundaryShape3D_r7chk")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ApronGround/CollisionShape3D" unique_id=1066030582]
+mesh = SubResource("PlaneMesh_7r455")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1784487874]
+environment = SubResource("Environment_psaet")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1103324981]
+
+[node name="Tug" type="VehicleBody3D" parent="." unique_id=1369654448 node_paths=PackedStringArray("cab_camera")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+script = ExtResource("2_vbfpf")
+cab_camera = NodePath("CabCamera")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Tug" unique_id=2059284007]
+shape = SubResource("BoxShape3D_duelr")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Tug" unique_id=1135442236]
+mesh = SubResource("BoxMesh_tnlvn")
+
+[node name="WheelRR" type="VehicleWheel3D" parent="Tug" unique_id=1999581137]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1, -0.35, -1.4)
+use_as_traction = true
+
+[node name="WheelRL" type="VehicleWheel3D" parent="Tug" unique_id=1836072268]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.1, -0.35, -1.4)
+use_as_traction = true
+
+[node name="WheelFR" type="VehicleWheel3D" parent="Tug" unique_id=1289213107]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1, -0.35, 1.4)
+use_as_steering = true
+
+[node name="WheelFL" type="VehicleWheel3D" parent="Tug" unique_id=182998356]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.1, -0.35, 1.4)
+use_as_steering = true
+
+[node name="CabCamera" type="Camera3D" parent="Tug" unique_id=1105113970]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0.6)
+current = true
+fov = 179.0
