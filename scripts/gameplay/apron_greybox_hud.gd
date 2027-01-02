@@ -1,14 +1,14 @@
 class_name ApronGreyboxHud
 extends CanvasLayer
 
-## Greybox debug HUD for testing the attach -> tow -> arrive loop.
-## Attach this script to a CanvasLayer or Control node in your greybox scene.
-## Wire up the exported node references in the inspector, then run.
+## Test-loop driver for the attach -> tow -> arrive loop.
 ##
-## Usage:
-## - Set auto_start_order = true to begin the order automatically on ready
-## - Press R to restart the order (if auto_start_order is true)
-## - Read the on-screen debug label for state, warnings, tow status, distance
+## DIEGETIC RULE (PLAN.md 5.1): crew-facing information is never rendered as
+## non-diegetic HUD text. This node therefore draws NOTHING by default. It only
+## drives the order lifecycle and logs transitions to the output console.
+##
+## `show_debug_hud` is a DEVELOPER switch. Enabling it is a build-time /
+## testing affordance and must never be on in a crew-facing build.
 
 @export_group("References")
 @export var flight_order: FlightOrder
@@ -19,7 +19,15 @@ extends CanvasLayer
 @export var auto_start_order: bool = true
 @export var debug_print_transitions: bool = true
 
-@export_group("UI")
+@export_group("Developer Only")
+## Off by default. When false, no on-screen text is created at all.
+@export var show_debug_hud: bool = false :
+	set(value):
+		show_debug_hud = value
+		if is_node_ready():
+			_apply_hud_visibility()
+
+## Developer-only node path for an existing Label, if you want a custom one.
 @export var label_node_path: NodePath = NodePath("DebugLabel")
 @export var debug_font_size: int = 16
 
@@ -30,6 +38,7 @@ var _last_warning_count: int = -1
 
 func _ready() -> void:
 	_ensure_label()
+	_apply_hud_visibility()
 	_connect_signals()
 
 	if auto_start_order and flight_order != null:
@@ -41,11 +50,24 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	_update_display()
 
+func _apply_hud_visibility() -> void:
+	## No on-screen manifest data is ever shown. Kill the label entirely
+	## unless the developer explicitly opted in.
+	if _label != null:
+		_label.visible = show_debug_hud
+
 func _start_order_deferred() -> void:
 	if flight_order != null:
 		flight_order.start_order()
 
 func _ensure_label() -> void:
+	if not show_debug_hud:
+		# Developer debug surface disabled: make sure no label lingers.
+		var stale := get_node_or_null(label_node_path)
+		if stale is Label:
+			stale.hide()
+		return
+
 	# Try to find an existing Label at the exported path.
 	var existing := get_node_or_null(label_node_path)
 	if existing is Label:
@@ -56,6 +78,9 @@ func _ensure_label() -> void:
 		_label = _create_label()
 	else:
 		_label = _create_label()
+
+	if _label == null:
+		return
 
 	_label.position = Vector2(10.0, 10.0)
 	_label.add_theme_font_size_override("font_size", debug_font_size)
@@ -107,41 +132,10 @@ func _restart_order() -> void:
 	print("[ApronGreyboxHud] Order restarted")
 
 func _update_display() -> void:
-	if _label == null:
-		return
-	
-	var lines: Array[String] = []
-	
-	# Flight order state
-	if flight_order != null:
-		var state_name := _get_mission_state_name(flight_order.state)
-		lines.append("FLIGHT: %s" % flight_order.flight_id)
-		lines.append("STATE: %s" % state_name)
-		lines.append("TIME: %.1f s" % flight_order.remaining_time)
-		lines.append("WARNINGS: %d/%d" % [flight_order.warning_count, flight_order.max_warnings_before_fail])
-	
-	# Tow state
-	if towbar != null:
-		var tow_state_name := _get_tow_state_name(towbar.tow_state)
-		lines.append("TOW: %s" % tow_state_name)
-		
-		if towbar.current_target != null and is_instance_valid(towbar.current_target):
-			lines.append("TARGET: %s" % towbar.current_target.name)
-	
-	# Tug info
-	if tug != null:
-		lines.append("TUG: %s" % tug.name)
-		lines.append("SPEED: %.2f m/s" % tug.linear_velocity.length())
-	
-	# Distance to target zone
-	if flight_order != null and flight_order.target_zone != null and flight_order.attached_target != null:
-		var dist := flight_order.attached_target.global_position.distance_to(flight_order.target_zone.global_position)
-		lines.append("DIST TO ZONE: %.1f m" % dist)
-	
-	lines.append("")
-	lines.append("[R] Restart order")
-	
-	_label.text = "\n".join(lines)
+	## No on-screen manifest / state / timing text. See PLAN.md 5.1.
+	## The loop is driven entirely by world-space diegetic cues
+	## (ApronVisualGuides rings + beacon) and the DelayMeter.
+	return
 
 func _get_mission_state_name(state: FlightOrder.MissionState) -> String:
 	match state:

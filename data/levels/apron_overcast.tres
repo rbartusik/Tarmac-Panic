@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="LightingPreset" load_steps=2 format=3 uid="uid://apron_overcast_preset"]
+
+[ext_resource type="Script" path="res://art/materials/lighting_preset.gd" id="1_lighting_preset"]
+
+[resource]
+script = ExtResource("1_lighting_preset")
+preset = 1
+wetness = 0.85
+reflection_strength = 0.35
+ambient_energy = 0.55
+sun_energy = 0.75
+sun_color = Color(0.95, 0.96, 1, 1)
+sun_angle_degrees = 55.0
+sky_tint = Color(0.55, 0.62, 0.72, 1)
+ground_tint = Color(0.22, 0.23, 0.25, 1)
+fog_density = 0.0025
+fog_color = Color(0.62, 0.66, 0.72, 1)
+glow_amount = 0.35

@@ -14,10 +14,13 @@ signal tow_warning(message: String)
 @export_group("Tow Targets")
 @export var tow_targets: Array[Node3D] = []
 @export var attach_range: float = 4.0
-@export var max_safe_speed: float = 5.0 # m/s
+const TUG_MAX_SPEED_MPH := 20.0
+const TUG_MAX_SPEED_MPS: float = TUG_MAX_SPEED_MPH * 0.44704 # ~8.94 m/s (matches TugController top speed)
+@export var max_safe_speed: float = 8.0 # m/s
 @export var max_safe_angle_deg: float = 45.0
 
 @export_group("Nodes")
+@export_node_path("RigidBody3D") var fallback_target_path: NodePath
 @export var tug_rigid_body: RigidBody3D
 @export var attach_joint: Generic6DOFJoint3D
 
@@ -35,6 +38,34 @@ var _action_warning_emitted: bool = false
 
 func _ready() -> void:
 	_attach_distance = INF
+
+	# Runtime fallback: if no scene-assigned tow targets, try the optional export or sibling FlightOrderTarget.
+	# This avoids storing NodePaths in the typed Array[Node3D] scene property (which causes conversion errors).
+	if tow_targets.is_empty():
+		# First try the fallback path if set
+		if not fallback_target_path.is_empty():
+			var fallback_node := get_node_or_null(fallback_target_path)
+			if fallback_node is Node3D:
+				tow_targets.append(fallback_node)
+				# Ensure the target can move (not frozen) when towed
+				if fallback_node is RigidBody3D:
+					var rb := fallback_node as RigidBody3D
+					if rb.freeze:
+						rb.freeze = false
+						rb.gravity_scale = 0.0
+						print("Towbar: Unfroze fallback target for towing")
+		# If still empty, try the sibling FlightOrderTarget
+		if tow_targets.is_empty():
+			var sibling := get_node_or_null(^"../FlightOrderTarget")
+			if sibling is Node3D:
+				tow_targets.append(sibling)
+				# Ensure the target can move (not frozen) when towed
+				if sibling is RigidBody3D:
+					var rb := sibling as RigidBody3D
+					if rb.freeze:
+						rb.freeze = false
+						rb.gravity_scale = 0.0
+						print("Towbar: Unfroze FlightOrderTarget for towing")
 
 func _physics_process(_delta: float) -> void:
 	if tug_rigid_body == null:

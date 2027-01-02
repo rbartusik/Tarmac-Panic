@@ -22,7 +22,11 @@ const _TICK_MAJOR_COLOR: Color = Color(0.05, 0.92, 0.95)
 const _ARRIVAL_COLOR: Color = Color(0.20, 1.00, 0.45)
 const _ATTACH_COLOR: Color = Color(0.95, 0.55, 0.10)
 const _LINK_COLOR: Color = Color(0.85, 0.85, 0.30)
-const _BEACON_COLOR: Color = Color(0.90, 0.20, 0.75)
+## Diegetic marshalling-wand beacon colours (PLAN.md 5.2). Replaces the old
+## placeholder magenta so the tow target reads as real airside lighting.
+const _BEACON_COLOR: Color = Color(1.00, 0.86, 0.35)      # steady amber column
+const _BEACON_FLASH_COLOR: Color = Color(1.00, 0.22, 0.18) # flashing red, warning state
+const _BEACON_CAP_COLOR: Color = Color(0.20, 0.95, 0.55)   # green cap = ready to tow
 
 # --- Ground markings ---
 @export_group("Ground Markings")
@@ -84,6 +88,7 @@ var _arrival_ring: MeshInstance3D
 var _attach_rings: Array[MeshInstance3D] = []
 var _tow_link: MeshInstance3D
 var _beacon: MeshInstance3D
+var _beacon_cap: MeshInstance3D
 var _marking_material: StandardMaterial3D
 var _link_material: StandardMaterial3D
 var _beacon_material: StandardMaterial3D
@@ -121,8 +126,20 @@ func _ready() -> void:
 	_beacon.material_override = _marking_material
 	_beacon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+	# Small lamp head on top of the column so the beacon reads as a real
+	# airside light rather than a debug box.
+	_beacon_cap = MeshInstance3D.new()
+	_beacon_cap.name = "TargetBeaconLamp"
+	_marker_root.add_child(_beacon_cap)
+	_beacon_cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 	_link_material = _create_solid_material(_LINK_COLOR)
 	_beacon_material = _create_solid_material(_BEACON_COLOR)
+	_beacon_material.albedo_color = _BEACON_COLOR
+	_beacon_material.emission_enabled = true
+	_beacon_material.emission = _BEACON_COLOR
+	_beacon_material.emission_energy_multiplier = 1.6
+	_beacon_cap.material_override = _create_solid_material(_BEACON_CAP_COLOR)
 	_tow_link.material_override = _link_material
 	_beacon.material_override = _beacon_material
 
@@ -340,27 +357,45 @@ func _ensure_ring_pool(count: int) -> void:
 		_attach_rings.append(_create_ring_node("AttachRangeRing%d" % index))
 		_attach_ring_radii.append(-1.0)
 
-func _collect_targets(bar: Towbar) -> Array[Node3D]:
+## Safe accessor for the attached/current tow target. Returns null if the bar is null or doesn't have the property.
+func _get_current_target(bar: Node3D) -> Node3D:
+	if bar == null or not bar.has_method("get"):
+		return null
+	# Try to get the current_target property safely
+	var obj: Variant = bar.get("current_target")
+	if obj != null and obj is Node3D:
+		return obj as Node3D
+	return null
+
+func _collect_targets(bar: Node3D) -> Array[Node3D]:
 	var result: Array[Node3D] = []
 	if bar == null:
 		return result
 
-	if bar.current_target != null and is_instance_valid(bar.current_target):
-		result.append(bar.current_target)
+	# Get current_target safely
+	var current: Node3D = _get_current_target(bar)
+	if current != null and is_instance_valid(current):
+		result.append(current)
 		return result
 
-	for target in bar.tow_targets:
-		if target != null and is_instance_valid(target):
-			result.append(target)
+	# Get tow_targets safely
+	var targets_obj: Variant = bar.get("tow_targets")
+	if targets_obj != null and targets_obj is Array:
+		var targets: Array = targets_obj
+		for target in targets:
+			if target != null and target is Node3D and is_instance_valid(target):
+				result.append(target)
 
 	return result
 
-func _update_tow_link(bar: Towbar) -> void:
-	var tug_node := _resolve_tug(bar)
+func _update_tow_link(bar: Node3D) -> void:
+	var tug_node: Node3D = _resolve_tug(bar)
 
 	var link_target: Node3D = null
-	if bar != null and is_instance_valid(bar.current_target):
-		link_target = bar.current_target
+	if bar != null:
+		var current := _get_current_target(bar)
+		if current != null and is_instance_valid(current):
+			link_target = current
 
 	if not show_attach_range or tug_node == null or link_target == null:
 		_tow_link.visible = false
@@ -371,11 +406,13 @@ func _update_tow_link(bar: Towbar) -> void:
 	_tow_link.visible = true
 	_apply_segment_transform(_tow_link, start, destination, marking_width * 1.25)
 
-func _resolve_tug(bar: Towbar) -> Node3D:
+func _resolve_tug(bar: Node3D) -> Node3D:
 	if tug != null and is_instance_valid(tug):
 		return tug
-	if bar != null and bar.tug_rigid_body != null and is_instance_valid(bar.tug_rigid_body):
-		return bar.tug_rigid_body
+	if bar != null:
+		var tug_rb_obj: Variant = bar.get("tug_rigid_body")
+		if tug_rb_obj != null and tug_rb_obj is Node3D and is_instance_valid(tug_rb_obj):
+			return tug_rb_obj as Node3D
 	return null
 
 ## Stretches a unit-length (local +Z) BoxMesh between two flat points using only
@@ -392,24 +429,97 @@ func _apply_segment_transform(instance: MeshInstance3D, start: Vector3, destinat
 	instance.rotation_degrees = Vector3(0.0, rad_to_deg(atan2(direction.x, direction.z)), 0.0)
 	instance.scale = Vector3(width, width, length)
 
-func _update_beacon(bar: Towbar) -> void:
+func _update_beacon(bar: Node3D) -> void:
 	var target: Node3D = null
-	if bar != null and is_instance_valid(bar.current_target):
-		target = bar.current_target
+	var is_attached := false
+	if bar != null:
+		var current: Node3D = _get_current_target(bar)
+		if current != null and is_instance_valid(current):
+			# Attached (or READY_TO_ATTACH) target.
+			target = current
+			is_attached = bool(bar.get("tow_state") == Towbar.TowState.ATTACHED)
+		else:
+			# Not attached yet: fall back to the nearest in-range tow target so the
+			# beacon/ring still reads while the player lines up the attach.
+			target = _closest_valid_target(bar)
 
 	if not show_target_marker or target == null:
 		_beacon.visible = false
+		_beacon_cap.visible = false
 		return
 
 	var height := maxf(beacon_height, 0.1)
 	if absf(height - _beacon_height_built) > 0.01:
 		var box := BoxMesh.new()
-		box.size = Vector3(0.25, height, 0.25)
+		box.size = Vector3(0.18, height, 0.18)
 		_beacon.mesh = box
+		var cap := BoxMesh.new()
+		cap.size = Vector3(0.42, 0.42, 0.42)
+		_beacon_cap.mesh = cap
 		_beacon_height_built = height
 
+	# Amber once the aircraft is moving under tow; steady green cap means
+	# "hooked up and good to go". Red flash is reserved for tow warnings.
+	var flashing := bar != null and _towbar_warning_active(bar)
+	var column_colour := _BEACON_FLASH_COLOR if flashing else _BEACON_COLOR
+	_beacon_material.albedo_color = column_colour
+	_beacon_material.emission = column_colour
+	_beacon_cap.visible = true
+
+	var top := target.global_position + Vector3(0.0, height, 0.0)
 	_beacon.global_position = target.global_position + Vector3(0.0, height * 0.5, 0.0)
+	_beacon_cap.global_position = top + Vector3(0.0, 0.21, 0.0)
 	_beacon.visible = true
+
+func _towbar_warning_active(bar: Node3D) -> bool:
+	if bar == null:
+		return false
+	var recent: Variant = bar.get("tow_warning_active")
+	if recent != null and recent is bool:
+		return recent as bool
+	return false
+
+## Nearest valid entry from Towbar.tow_targets, regardless of attach state.
+## Prefers a target within Towbar.attach_range (attach-ready), otherwise any target.
+func _closest_valid_target(bar: Node3D) -> Node3D:
+	var tug_node: Node3D = _resolve_tug(bar)
+	if tug_node == null:
+		# Get tow_targets safely
+		var fallback_targets: Variant = bar.get("tow_targets")
+		if fallback_targets != null and fallback_targets is Array:
+			var targets: Array = fallback_targets
+			for candidate in targets:
+				if candidate != null and candidate is Node3D and is_instance_valid(candidate):
+					return candidate as Node3D
+		return null
+
+	# Get attach_range safely
+	var attach_range: float = 4.0
+	var attach_range_obj: Variant = bar.get("attach_range")
+	if attach_range_obj != null and attach_range_obj is float:
+		attach_range = attach_range_obj
+
+	var in_range: Node3D = null
+	var in_range_distance := INF
+	var any_target: Node3D = null
+	var any_distance := INF
+	
+	# Get tow_targets safely
+	var listed_targets: Variant = bar.get("tow_targets")
+	if listed_targets != null and listed_targets is Array:
+		var targets: Array = listed_targets
+		for candidate in targets:
+			if candidate == null or not (candidate is Node3D) or not is_instance_valid(candidate):
+				continue
+			var distance: float = tug_node.global_position.distance_to(candidate.global_position)
+			if distance < any_distance:
+				any_target = candidate
+				any_distance = distance
+			if distance <= attach_range and distance < in_range_distance:
+				in_range = candidate
+				in_range_distance = distance
+
+	return in_range if in_range != null else any_target
 
 func _build_ring_mesh(radius: float, colour: Color) -> ArrayMesh:
 	var segments := maxi(ring_segments, 8)
